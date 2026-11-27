@@ -1,10 +1,13 @@
-# Guía: cómo se construyó `mi-finect`
+# Guía: cómo se construyó `finect-mcp`
 
-Un MCP (Model Context Protocol) es un **programa pequeño que Claude lanza y al que le hace preguntas**.
-Tú defines *tools* (funciones con nombre + descripción + parámetros); Claude decide cuándo llamarlas.
+Este documento explica **por qué** el servidor está hecho así, para quien quiera entenderlo o adaptarlo a otra web.
+Para instalarlo y usarlo, mira el [README](README.md).
+
+Un MCP (Model Context Protocol) es un **programa pequeño que el cliente (Claude, OpenCode…) lanza y al que le hace preguntas**.
+Tú defines *tools* (funciones con nombre, descripción y parámetros) y el modelo decide cuándo llamarlas.
 
 ## Paso 0 · Investigar la fuente (lo más importante)
-Antes de programar se mira *cómo entrega Finect sus datos*. Orden de preferencia:
+Antes de programar hay que ver *cómo entrega Finect sus datos*. Orden de preferencia:
 
 | Opción | Estado en Finect |
 |---|---|
@@ -13,69 +16,33 @@ Antes de programar se mira *cómo entrega Finect sus datos*. Orden de preferenci
 | Rascar HTML con selectores CSS | Frágil: clases tipo `partials__Value-sc-1jat1tl-7` cambian solas |
 | Adivinar endpoints internos | Descartado: no documentados y no sabemos si están permitidos |
 
-Además se lee `robots.txt`: permite `/fondos-inversion`, `/etfs`, `/planes-pensiones` y el sitemap;
-**excluye `/acciones/`**, por eso este MCP no cubre acciones (para eso está `mi-yahoo-finance`).
+Además se lee `robots.txt`: permite `/fondos-inversion`, `/etfs`, `/planes-pensiones` y el sitemap,
+pero **excluye `/acciones/`**. Por eso este MCP no cubre acciones (para eso está `yahoo-finance-mcp`).
 
-## Paso 1 · Estructura del proyecto
-```
-mi-finect/
-  pyproject.toml   dependencias (mcp, httpx, pypdf, yfinance)
-  server.py        todo el servidor
-  test_mcp.py      cliente de prueba por protocolo real
-```
-`uv sync` crea el entorno. Mismo stack que `mi-yahoo-finance`.
-
-## Paso 2 · Índice de productos (`load_index`)
+## Paso 1 · Índice de productos (`load_index`)
 Una ficha se pide por URL: `/fondos-inversion/ES0112611001-Azvalor_internacional_fi`.
-Para que el usuario pueda decir "azvalor" y no el ISIN, usamos el **sitemap oficial**
-(`/v4/bff/sitemap/funds.xml`, `etfs.xml`, `plans.xml`, ~50.000 URLs). Sacamos ISIN + nombre
-de cada URL con una regex y lo guardamos 24 h en `.cache/index.json`. Búsqueda 100 % local.
+Para que el usuario pueda decir "azvalor" en lugar del ISIN, usamos el **sitemap oficial**
+(`/v4/bff/sitemap/funds.xml`, `etfs.xml`, `plans.xml`, unas 50.000 URLs). Sacamos ISIN y nombre
+de cada URL con una regex y lo guardamos 24 h en `.cache/index.json`. La búsqueda es 100 % local.
 
-## Paso 3 · Leer una ficha (`fetch_model`)
+## Paso 2 · Leer una ficha (`fetch_model`)
 La página trae `window.INITIAL_STATE=` con un **string JSON que contiene otro JSON**
 (doble codificación). Se extrae con `raw_decode` y se hace `json.loads` otra vez.
-Los datos están en `state["fund"]["fund"]["model"]` y valen igual para fondos, ETFs y planes.
+Los datos están en `state["fund"]["fund"]["model"]` y la estructura es la misma para fondos, ETFs y planes.
 Caché en memoria de 10 min para no repetir peticiones.
 
-## Paso 4 · Las tools
-Una tool = función Python con `@mcp.tool()`. **Lo que el modelo "ve" es la docstring y los
-tipos**, así que la docstring explica *cuándo usarla, qué devuelve y las unidades*.
+## Paso 3 · Diseñar las tools
+- Una tool es una función Python con `@mcp.tool()`. **Lo que el modelo "ve" es la docstring y los
+  tipos**, así que la docstring explica *cuándo usarla, qué devuelve y en qué unidades*.
+- El JSON original pesa unos 490 KB. Devolverlo entero gastaría el contexto del modelo, así que
+  **se recorta y renombra** a lo útil.
+- Los errores se devuelven como texto `{"error": ...}` en lugar de lanzar excepciones: el modelo
+  los lee y corrige la llamada.
+- Finect no publica el histórico diario de precios, así que `finect_get_price_history` lo pide a
+  Yahoo Finance buscando por ISIN y lo contrasta con el último precio de Finect.
+- `finect_get_documents` solo descarga un PDF si el usuario lo pide explícitamente, y sanea el
+  nombre del archivo porque viene de una web externa.
 
-| Tool | Para qué |
-|---|---|
-| `finect_search` | nombre/ISIN → identificadores (siempre el primer paso) |
-| `finect_get_product` | resumen: precio, riesgo, valoraciones, comisión |
-| `finect_get_profitability` | rentabilidad por periodos y por años (y trimestres opcional) |
-| `finect_get_price_history` | precio día a día en un rango (fuente: Yahoo por ISIN, contrastado con Finect) |
-| `finect_get_documents` | folleto, KID/KIID, informes: lista y enlaces; con `download="KID"` baja ese PDF a `downloads/` y devuelve su texto (solo a petición) |
-| `finect_get_ratios` | volatilidad, Sharpe, caída máxima, alpha, beta… todos los publicados (9) a 12 meses, 3, 5 y 10 años |
-| `finect_get_portfolio` | 10 mayores posiciones y distribución |
-
-Decisiones de diseño: el JSON original pesa ~490 KB; devolverlo entero gastaría el contexto del
-modelo, así que **recortamos y renombramos** a lo útil. Los errores se devuelven como texto
-`{"error": ...}` para que el modelo los lea y rectifique, en lugar de reventar.
-
-## Paso 5 · Probar sin Claude
-`uv run python test_mcp.py` arranca el servidor por **stdio** (Claude lo hace igual: lanza el
-proceso y habla por stdin/stdout) y llama a las tools. Si esto funciona, Claude también podrá.
-
-## Paso 5b · Probar con el Inspector
-```
-npx @modelcontextprotocol/inspector uv --directory /ruta/a/finect-mcp run server.py
-```
-Abre la URL con `?MCP_PROXY_AUTH_TOKEN=...` que imprime. Transport: STDIO, pulsa Connect,
-pestaña Tools > List Tools, elige una y rellena `ref` (p. ej. `ES0112611001`) o `query`.
-
-## Paso 6 · Conectarlo a Claude Code
-```
-claude mcp add finect -s user -- uv --directory /ruta/a/finect-mcp run server.py
-```
-Reinicia la sesión y prueba: *"Compara Azvalor Internacional con un ETF MSCI World"*.
-
-## Límites a conocer
-- **Datos con retraso**: precio = último valor liquidativo (diario), no tiempo real.
-- **Cartera antigua**: `holdings_date` puede tener meses (en la prueba: 2025-06-30).
-- **Dependes de la estructura interna** de Finect: si cambian `INITIAL_STATE`, `fetch_model`
-  avisará ("no trae INITIAL_STATE") y habrá que adaptar ese único punto.
-- Uso personal y con caché; no lo uses para extracciones masivas. Revisa los términos de Finect.
-- Información, no asesoramiento financiero.
+## Paso 4 · Si Finect cambia su web
+Todo depende de un único punto: `fetch_model`. Si deja de existir `INITIAL_STATE`, avisará con
+"no trae INITIAL_STATE" y solo habrá que adaptar esa función.
