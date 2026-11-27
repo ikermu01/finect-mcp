@@ -61,14 +61,14 @@ proceso y habla por stdin/stdout) y llama a las tools. Si esto funciona, Claude 
 
 ## Paso 5b · Probar con el Inspector
 ```
-npx @modelcontextprotocol/inspector uv --directory /ruta/a/mi-finect run server.py
+npx @modelcontextprotocol/inspector uv --directory /ruta/a/finect-mcp run server.py
 ```
 Abre la URL con `?MCP_PROXY_AUTH_TOKEN=...` que imprime. Transport: STDIO, pulsa Connect,
 pestaña Tools > List Tools, elige una y rellena `ref` (p. ej. `ES0112611001`) o `query`.
 
 ## Paso 6 · Conectarlo a Claude Code
 ```
-claude mcp add finect -s user -- uv --directory /ruta/a/mi-finect run server.py
+claude mcp add finect -s user -- uv --directory /ruta/a/finect-mcp run server.py
 ```
 Reinicia la sesión y prueba: *"Compara Azvalor Internacional con un ETF MSCI World"*.
 

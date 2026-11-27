@@ -1,4 +1,4 @@
-# mi-finect
+# finect-mcp
 
 Servidor **MCP** (Model Context Protocol) que permite a Claude u otro cliente MCP consultar datos públicos de **[Finect](https://www.finect.com)**: fondos de inversión, ETFs y planes de pensiones.
 
@@ -23,15 +23,15 @@ Ejemplo de pregunta: *"Compara la rentabilidad y el riesgo de Azvalor Internacio
 Requisitos: Python 3.10+ y [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/ikermu01/mi-finect.git
-cd mi-finect
+git clone https://github.com/ikermu01/finect-mcp.git
+cd finect-mcp
 uv sync
 ```
 
 ## Conectarlo a Claude Code
 
 ```bash
-claude mcp add finect -s user -- uv --directory /ruta/a/mi-finect run server.py
+claude mcp add finect -s user -- uv --directory /ruta/a/finect-mcp run server.py
 ```
 
 En otros clientes MCP (p. ej. Claude Desktop), añade esto a su configuración:
@@ -41,7 +41,7 @@ En otros clientes MCP (p. ej. Claude Desktop), añade esto a su configuración:
   "mcpServers": {
     "finect": {
       "command": "uv",
-      "args": ["--directory", "/ruta/a/mi-finect", "run", "server.py"]
+      "args": ["--directory", "/ruta/a/finect-mcp", "run", "server.py"]
     }
   }
 }
