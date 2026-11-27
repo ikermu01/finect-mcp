@@ -1,4 +1,4 @@
-"""Cliente MCP mínimo: lanza server.py por stdio, lista tools y llama a una."""
+"""Minimal MCP client: launches server.py over stdio, lists the tools and calls one."""
 import asyncio, sys
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client

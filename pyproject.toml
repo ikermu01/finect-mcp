@@ -1,7 +1,7 @@
 [project]
 name = "mi-finect"
 version = "0.1.0"
-description = "MCP educativo para consultar datos públicos de Finect (fondos, ETFs, planes de pensiones)"
+description = "Educational MCP server for querying public Finect data (funds, ETFs, pension plans)"
 requires-python = ">=3.10"
 dependencies = [
     "mcp>=1.9.3,<2",
